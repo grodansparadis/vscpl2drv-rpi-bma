@@ -333,6 +333,14 @@ main(int argc, char *argv[])
           (fabs(value(find(v, VSCP_TYPE_MEASUREMENT_ANGLE, 5))) < 1e-6) &&
           isFloat(find(v, VSCP_TYPE_MEASUREMENT_TEMPERATURE, 6), 1, 25, 0.0001),
         "Flat (0, 0, 1 g): pitch, roll and tilt 0; temperature 25 °C by default");
+  {
+    // atan2 gives -0 for x = 0: the float sign bit must not be set
+    const event_t *pp = find(v, VSCP_TYPE_MEASUREMENT_ANGLE, 3);
+    const event_t *pr = find(v, VSCP_TYPE_MEASUREMENT_ANGLE, 4);
+    check(pp && pr && (5 == pp->data.size()) && (5 == pr->data.size()) && !(pp->data[1] & 0x80) &&
+            !(pr->data[1] & 0x80),
+          "Flat (0, 0, 1 g): pitch and roll are 0, not -0");
+  }
 
   v = firstReading(sensor("0,0,-1"));
   check((fabs(value(find(v, VSCP_TYPE_MEASUREMENT_ANGLE, 3))) < 1e-6) &&
@@ -474,6 +482,21 @@ main(int argc, char *argv[])
   pe = find(v, VSCP_TYPE_MEASUREMENT_TEMPERATURE, 6);
   check((NULL != pe) && (3 == pe->data.size()) && near(getNormalized(pe->data.data(), pe->data.size()), -20, 0.0001),
         "... temperature -20 °C");
+
+  // ---- Logging ----
+
+  {
+    // A log file that cannot be opened must not stop the driver
+    std::string cfg = "{ \"interval\" : 1, \"autodetect\" : false, " + sim +
+                      ", \"logging\" : { \"console-enable-log\" : false, \"file-enable-log\" : true, "
+                      "\"file-path\" : \"/does-not-exist/vscpl2drv-test.log\" } }";
+    long h = pOpen(cfg.c_str(), (const char *) g_guid);
+    check(0 != h, "A log file that cannot be opened: VSCPOpen still works");
+    if (h) {
+      check(!reading(h).empty(), "A log file that cannot be opened: readings are sent");
+      pClose(h);
+    }
+  }
 
   // ---- Interval ----
 
